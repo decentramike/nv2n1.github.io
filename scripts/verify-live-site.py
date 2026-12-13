@@ -154,7 +154,7 @@ class GuardrailRunner:
             assert re.search(r'name=["\']?robots["\']?\s+content=["\']?noindex', not_found, re.I), "404 missing noindex"
             assert 'action="/search/"' in not_found or "action=/search/" in not_found, "404 missing whole-site search"
             assert "__h82AlnkH6D91__" not in not_found and "collapseIfUnfilled" not in not_found, "404 should skip ad scripts"
-            for pat in ("qa|p", "topic", "1=j"):
+            for pat in ("qa|p", "topic", "=([a-zA-Z0-9])"):
                 assert pat in not_found, f"404 missing legacy redirect pattern {pat!r}"
             assert "linux-systems-admin-academy" in not_found and "privacy-policy" in not_found, "404 missing legacy aliases"
             return "noindex, ad-gating, legacy rescues"
