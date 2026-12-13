@@ -30,8 +30,21 @@
   if (m) { go('/docs/linux/man/' + m[1] + '-' + m[2] + '/'); return; }
 
   // Old numeric post URLs: /4371/some-slug/ -> /some-slug/
-  m = p.match(/^\/(\d+)\/(.+)\/?$/);
+  m = p.match(/^\/(\d+)\/(.+?)(?:\/comment-page-\d+)?\/?$/);
   if (m) { go('/' + m[2].replace(/\/+$/, '') + '/'); return; }
+
+  // Old Q2A / topic / blog category-prefix URLs:
+  // /qa/10/some-slug/ -> /some-slug/
+  // /b/linux/366/some-slug/comment-page-3/ -> /some-slug/
+  // /topic/some-slug/ -> /some-slug/
+  m = p.match(/^\/(?:qa|p)\/\d+\/([^\/]+)(?:\/comment-page-\d+)?\/?$/);
+  if (m) { go('/' + m[1] + '/'); return; }
+
+  m = p.match(/^\/b\/(?:[a-z0-9-]+\/)?\d+\/([^\/]+)(?:\/comment-page-\d+)?\/?$/);
+  if (m) { go('/' + m[1] + '/'); return; }
+
+  m = p.match(/^\/topic\/([^\/]+)\/?$/);
+  if (m) { go('/' + m[1] + '/'); return; }
 
   // Category aliases and nested category URLs
   m = p.match(/^\/category\/([^\/]+)(\/.*)?$/);
@@ -49,6 +62,10 @@
     // Collapse doubled prefixes from the old site:
     // /docs/linux/man/docs/linux/man/1-ar/ -> /docs/linux/man/1-ar/
     var tail = p.slice('/docs/linux/man/'.length).replace(/^(docs\/linux\/man\/)+/, '');
+
+    // Legacy section=letter URLs: /docs/linux/man/1=j/ -> /docs/linux/man/1/#j
+    m = tail.match(/^([1-9])=([a-zA-Z0-9])\/?$/);
+    if (m) { go('/docs/linux/man/' + m[1] + '/#' + m[2].toLowerCase()); return; }
 
     // Sections and name variants that no longer exist (l-clauum, 0p-signal.h,
     // 1ssl-openssl-passwd, 1-jmap-java-1.8.0-openjdk-1.8.0.144-...): search by
@@ -73,9 +90,16 @@
     }
   }
 
-  // One-off legacy URL
-  if (p === '/micosoft%e6%8b%9b%e8%81%98%e9%83%a8%e5%88%86%e7%ae%97%e6%b3%95%e9%a2%98/') {
-    location.replace('/algorithm-interview-questions/');
+  // One-off legacy URLs
+  var legacy = {
+    '/linux-systems-admin-academy': '/linux-systems-administration-academy/',
+    '/linux-systems-admin-academy/': '/linux-systems-administration-academy/',
+    '/license/privacy-policy': '/privacy-policy/',
+    '/license/privacy-policy/': '/privacy-policy/',
+    '/micosoft%e6%8b%9b%e8%81%98%e9%83%a8%e5%88%86%e7%ae%97%e6%b3%95%e9%a2%98/': '/algorithm-interview-questions/'
+  };
+  if (legacy[p]) {
+    go(legacy[p]);
   }
 })();
 </script>
