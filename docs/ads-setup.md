@@ -6,15 +6,15 @@ Reference for the Google AdSense setup across `www.systutorials.com` (`ca-pub-59
 
 ## 1. Ad Units Inventory
 
-| Slot ID | AdSense Name | Template Label | Format | Loading | Surface |
-|---|---|---|---|---|---|
-| `4315544630` | `above-the-fold-1` | `in-content-1` | `horizontal` (medium) / `rectangle` (long) | Eager | Intro position on `medium` & `long` blog posts and man pages |
-| `5987558224` | `in-the-content-1` | `in-the-content-1` | `rectangle` | Lazy | Mid-content (~60% text) on `long` blog posts and man pages |
-| `3544342269` | `after-the-content-1` | `in-content-2` | `rectangle` | Lazy | After content on `medium` & `long` blog posts and man pages |
-| `9514121721` | `man-compact-bottom` | `man-compact-bottom` | `rectangle` | Lazy | After content on `compact` (`150–299` word) man pages |
-| `4712122667` | `bb-code-editor-1` | `bb-code-editor-1` | `rectangle` | Eager | Directly below the editor textarea on `/tools/bbeditor/` |
-| `8448452066` | `bb-code-editor-2` | `bb-code-editor-2` | `rectangle` | Lazy | Below *Basic Grammar* on `/tools/bbeditor/` |
-| `7135370395` | `hub-bottom-1` | `hub-bottom-1` | `horizontal` | Lazy | Bottom of `/docs/linux/man/`, Academy/Path/Hub pages, and Category pages (`>= 10` posts) |
+| Slot ID | AdSense Name & Label | Format | Loading | Surface |
+|---|---|---|---|---|
+| `4315544630` | `above-the-fold-1` | `horizontal` (medium) / `rectangle` (long) | Eager | Intro position on `medium` & `long` blog posts and man pages |
+| `5987558224` | `in-the-content-1` | `rectangle` | Lazy | Mid-content (~60% text) on `long` blog posts and man pages |
+| `3544342269` | `after-the-content-1` | `rectangle` | Lazy | After content on `medium` & `long` blog posts and man pages |
+| `9514121721` | `man-compact-bottom` | `rectangle` | Lazy | After content on `compact` (`150–299` word) man pages |
+| `4712122667` | `bb-code-editor-1` | `rectangle` | Eager | Directly below the editor textarea on `/tools/bbeditor/` |
+| `8448452066` | `bb-code-editor-2` | `rectangle` | Lazy | Below *Basic Grammar* on `/tools/bbeditor/` |
+| `7135370395` | `hub-bottom-1` | `horizontal` | Lazy | Bottom of `/docs/linux/man/`, Academy/Path/Hub pages, and Category pages (`>= 10` posts) |
 
 All units use `data-full-width-responsive="true"` via `layouts/partials/ad.html` (except the manual blocks in `content/tools/bbeditor.md` which match the same markup). Auto Ads in the AdSense console is configured for **link intent only** (no in-page banner Auto Ads).
 
