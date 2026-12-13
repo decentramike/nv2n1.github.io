@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""Post-deploy live site guardrail suite for https://www.systutorials.com/.
+
+Verifies SEO metadata, feeds, sitemaps, dynamic index counts, Pagefind search,
+man-page formatting, 404 legacy redirects, and AdSense slot placement/density
+against the live site (or a local/staging --base-url).
+
+Usage:
+    python3 scripts/verify-live-site.py
+    python3 scripts/verify-live-site.py --base-url http://localhost:1313
+"""
+import argparse
+import json
+import re
+import sys
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+AD_SLOT_RE = re.compile(
+    r'<ins\s+[^>]*class=["\']?adsbygoogle[^"\'>]*(?:["\']|\s)[^>]*>',
+    re.I,
+)
+ATTR_SLOT_RE = re.compile(r'data-ad-slot=["\']?(\d+)["\']?', re.I)
+ATTR_FMT_RE = re.compile(r'data-ad-format=["\']?([a-z]+)["\']?', re.I)
+JSONLD_RE = re.compile(
+    r'<script\s+type=["\']?application/ld\+json["\']?>(.*?)</script>',
+    re.S | re.I,
+)
+META_DESC_RE = re.compile(
+    r'<meta\s+name=["\']?description["\']?\s+content=["\']([^"\']*)["\']',
+    re.I,
+)
+
+
+def fetch(url, timeout=15):
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SysTutorials-Guardrail/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", errors="replace")
+
+
+def extract_ads(html):
+    ads = []
+    for m in AD_SLOT_RE.finditer(html):
+        tag = m.group(0)
+        sm = ATTR_SLOT_RE.search(tag)
+        fm = ATTR_FMT_RE.search(tag)
+        ads.append((sm.group(1) if sm else "", fm.group(1) if fm else ""))
+    return ads
+
+
+def extract_jsonld(html):
+    objs = []
+    for m in JSONLD_RE.finditer(html):
+        objs.append(json.loads(m.group(1)))
+    return objs
+
+
+class GuardrailRunner:
+    def __init__(self, base_url):
+        self.base = base_url.rstrip("/")
+        self.passed = 0
+        self.failed = 0
+
+    def check(self, name, fn):
+        try:
+            detail = fn()
+            self.passed += 1
+            suffix = f" ({detail})" if detail else ""
+            print(f"[PASS] {name}{suffix}")
+        except AssertionError as e:
+            self.failed += 1
+            print(f"[FAIL] {name}: {e}")
+        except Exception as e:
+            self.failed += 1
+            print(f"[FAIL] {name}: {type(e).__name__}: {e}")
+
+    def get(self, path, expected_status=200):
+        status, body = fetch(f"{self.base}{path}")
+        assert status == expected_status, f"{path} returned HTTP {status}, expected {expected_status}"
+        return body
+
+    def run_all(self):
+        # 1. Home, CSS, Feed, Sitemap, Robots
+        def test_home():
+            html = self.get("/")
+            for label in ("Recent", "Categories", "Archive", "Linux Manual Pages", "Search"):
+                assert label in html, f"missing nav link {label}"
+            assert re.search(r'<link\s+rel=["\']?icon["\']?', html, re.I), "missing favicon link"
+            assert re.search(r'application/atom\+xml', html, re.I), "missing Atom autodiscovery"
+            assert re.search(r'/css/site\.css\?v=\d+', html), "missing /css/site.css"
+            lds = extract_jsonld(html)
+            assert any(o.get("@type") == "WebSite" for o in lds), "missing WebSite JSON-LD"
+            assert extract_ads(html) == [], "home page should have 0 display ads"
+            return "nav, CSS, icon, JSON-LD, 0 ads"
+
+        def test_css():
+            css = self.get("/css/site.css?v=2")
+            assert ".chroma" in css and "prefers-color-scheme:dark" in css.replace(" ", "") or "prefers-color-scheme: dark" in css, "missing chroma or dark mode"
+            assert "Advertisement" in css, "missing Advertisement label style"
+            return f"{len(css)} bytes"
+
+        def test_feed():
+            xml_txt = self.get("/feed.xml")
+            assert xml_txt.lstrip().startswith("<?xml "), f"bad XML declaration: {xml_txt[:40]!r}"
+            root = ET.fromstring(xml_txt)
+            entries = root.findall("{http://www.w3.org/2005/Atom}entry")
+            assert len(entries) == 25, f"expected 25 Atom entries, got {len(entries)}"
+            return "25 valid Atom entries"
+
+        def test_feed_redirect():
+            html = self.get("/feed/")
+            assert "/feed.xml" in html, "/feed/ missing redirect target /feed.xml"
+
+        def test_sitemap_and_robots():
+            sm = self.get("/sitemap.xml")
+            root = ET.fromstring(sm)
+            locs = [el.text for el in root.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+            assert len(locs) >= 2, f"expected >=2 child sitemaps, got {len(locs)}"
+            rb = self.get("/robots.txt")
+            assert "Sitemap:" in rb, "robots.txt missing Sitemap directive"
+            return f"{len(locs)} child sitemaps"
+
+        # 2. Dynamic Indexes & Content Fixes
+        def test_indexes():
+            cat = self.get("/categories/")
+            assert "<h1" in cat and "Blockchain Fundamentals" in cat
+            auth = self.get("/authors/")
+            assert "<h1" in auth and "Eric Ma" in auth
+            arch = self.get("/archive/")
+            assert "<h1" in arch and "/archive/2026/" in arch
+            y2026 = self.get("/archive/2026/")
+            assert "<h1" in y2026
+            lmp = self.get("/linux-manual-pages/")
+            assert "<h1" in lmp and "{: .button}" not in lmp, "literal Kramdown {: .button} found"
+            self.get("/man-heading-cleanup/", expected_status=404)
+            return "dynamic indexes + clean content"
+
+        # 3. Search & 404 Guardrails
+        def test_search_and_404():
+            s = self.get("/search/")
+            assert re.search(r'name=["\']?robots["\']?\s+content=["\']?noindex', s, re.I), "/search/ missing noindex"
+            assert "pagefind-ui.js" in s, "/search/ missing Pagefind UI"
+            assert "__h82AlnkH6D91__" not in s and "collapseIfUnfilled" not in s, "/search/ should skip ad scripts"
+
+            not_found = self.get("/this-page-should-404-guardrail/", expected_status=404)
+            assert "<h1" in not_found, "404 missing <h1>"
+            assert re.search(r'name=["\']?robots["\']?\s+content=["\']?noindex', not_found, re.I), "404 missing noindex"
+            assert 'action="/search/"' in not_found or "action=/search/" in not_found, "404 missing whole-site search"
+            assert "__h82AlnkH6D91__" not in not_found and "collapseIfUnfilled" not in not_found, "404 should skip ad scripts"
+            for pat in ("qa|p", "topic", "=([a-zA-Z0-9])"):
+                assert pat in not_found, f"404 missing legacy redirect pattern {pat!r}"
+            assert "linux-systems-admin-academy" in not_found and "privacy-policy" in not_found, "404 missing legacy aliases"
+            return "noindex, ad-gating, legacy rescues"
+
+        # 4. Man Pages Formatting & Descriptions
+        def test_man_pages():
+            sec1 = self.get("/docs/linux/man/1/")
+            assert "man-letter-nav" in sec1, "section 1 missing letter jump bar"
+            ls_html = self.get("/docs/linux/man/1-ls/")
+            assert ",OPTION/" not in ls_html, "1-ls still has ,OPTION/ artifact"
+            assert "--all" in ls_html and "--block-size=M" in ls_html, "1-ls missing ASCII -- flags"
+            assert "&#8211;all" not in ls_html and "&#8211;block-size" not in ls_html, "1-ls has en-dash flag"
+            reg = self.get("/docs/linux/man/9-register_filesystem/")
+            dm = META_DESC_RE.search(reg)
+            assert dm and len(dm.group(1).strip()) > 10, "9-register_filesystem missing meta description"
+            return "letter nav, ASCII flags, meta descriptions"
+
+        # 5. Ad Placement & Density Guardrails
+        def test_ads_short():
+            for path in ("/crypto-futures-vs-perpetuals-key-differences-explained/", "/docs/linux/man/1-whoami/"):
+                ads = extract_ads(self.get(path))
+                assert ads == [], f"{path} expected 0 ads, got {ads}"
+            return "0 ads on short post & short man"
+
+        def test_ads_compact_man():
+            ads = extract_ads(self.get("/docs/linux/man/1-uname/"))
+            assert ads == [("9514121721", "rectangle")], f"1-uname expected [('9514121721','rectangle')], got {ads}"
+            return "1 compact ad (9514121721)"
+
+        def test_ads_medium():
+            for path in ("/3-ways-of-odt-to-txt-file-conversion-in-command-line-in-linux/", "/docs/linux/man/1-chown/"):
+                ads = extract_ads(self.get(path))
+                assert 1 <= len(ads) <= 2, f"{path} expected 1-2 ads, got {ads}"
+                assert ads[0][1] == "horizontal", f"{path} expected horizontal slotTop, got {ads}"
+            return "<=2 ads with horizontal top"
+
+        def test_ads_long_posts():
+            ecrypt = self.get("/setting-up-ecryptfs-in-linux/")
+            ads = extract_ads(ecrypt)
+            assert len(ads) == 3, f"setting-up-ecryptfs-in-linux expected 3 ads, got {ads}"
+            assert all(fmt == "rectangle" for _, fmt in ads), f"expected all rectangle on long post, got {ads}"
+            assert "MutationObserver" in ecrypt and "250px 0px" in ecrypt, "missing updated ad-init"
+
+            cmp_html = self.get("/claude-code-vs-opencode-vs-claude-desktop-vs-google-antigravity/")
+            cmp_ads = extract_ads(cmp_html)
+            assert 1 <= len(cmp_ads) <= 3, f"comparison post expected <=3 ads, got {cmp_ads}"
+            assert all(fmt == "rectangle" for _, fmt in cmp_ads), f"expected rectangle on long post, got {cmp_ads}"
+            dm = META_DESC_RE.search(cmp_html)
+            assert dm and "In late 2025" in dm.group(1), "missing .Summary meta description"
+            lds = extract_jsonld(cmp_html)
+            types = [g.get("@type") for o in lds for g in o.get("@graph", [])]
+            assert "TechArticle" in types and "BreadcrumbList" in types, f"missing JSON-LD types: {types}"
+
+            mig = self.get("/migrate-wordpress-to-github-pages/")
+            assert "class=chroma" in mig or 'class="chroma"' in mig, "missing Chroma highlight classes"
+            return "3 rectangle ads, JSON-LD, Chroma, ad-init"
+
+        def test_ads_bbeditor():
+            bb = self.get("/tools/bbeditor/")
+            ads = extract_ads(bb)
+            assert ads == [("4712122667", "rectangle"), ("8448452066", "rectangle")], f"bbeditor ads mismatch: {ads}"
+            assert bb.count("adsbygoogle.js") == 1, f"expected 1 adsbygoogle.js tag, got {bb.count('adsbygoogle.js')}"
+            return "2 rectangle ads, 1 script tag"
+
+        def test_ads_hubs():
+            for path in ("/docs/linux/man/", "/linux-systems-administration-academy/", "/category/programming-languages/"):
+                ads = extract_ads(self.get(path))
+                assert ads == [("7135370395", "horizontal")], f"{path} expected hub-bottom-1, got {ads}"
+            for path in ("/category/blockchain-fundamentals/", "/about/"):
+                ads = extract_ads(self.get(path))
+                assert ads == [], f"{path} expected 0 ads, got {ads}"
+            return "hubs=7135370395, small-cat/about=0"
+
+        self.check("Home page & base assets", test_home)
+        self.check("Shared stylesheet & dark mode", test_css)
+        self.check("Atom feed (/feed.xml)", test_feed)
+        self.check("Feed redirect (/feed/)", test_feed_redirect)
+        self.check("Sitemap & robots.txt", test_sitemap_and_robots)
+        self.check("Dynamic indexes & content cleanup", test_indexes)
+        self.check("Search & 404 guardrails", test_search_and_404)
+        self.check("Man pages formatting & descriptions", test_man_pages)
+        self.check("Ads: short pages (0 ads)", test_ads_short)
+        self.check("Ads: compact man page (1 ad)", test_ads_compact_man)
+        self.check("Ads: medium pages (<=2, horizontal top)", test_ads_medium)
+        self.check("Ads: long posts (<=3, rectangle, JSON-LD)", test_ads_long_posts)
+        self.check("Ads: BBCode editor (2 rectangles)", test_ads_bbeditor)
+        self.check("Ads: hubs & ad-free pages", test_ads_hubs)
+
+        print(f"\nSummary: {self.passed} passed, {self.failed} failed")
+        return 0 if self.failed == 0 else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Verify live SysTutorials deployment.")
+    parser.add_argument("--base-url", default="https://www.systutorials.com", help="Base URL to test")
+    args = parser.parse_args()
+    sys.exit(GuardrailRunner(args.base_url).run_all())
+
+
+if __name__ == "__main__":
+    main()
