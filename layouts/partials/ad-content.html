@@ -169,7 +169,11 @@
       {{ $middle = print $middle (index $pieces 1) }}
     {{ end }}
   {{ end }}
-  {{ if ge (len (plainify $middle)) 400 }}
+  {{ $minBottomGap := 400 }}
+  {{ if eq .length "medium" }}
+    {{ $minBottomGap = 800 }}
+  {{ end }}
+  {{ if ge (len (plainify $middle)) $minBottomGap }}
     {{ $skipBottom = false }}
   {{ end }}
 {{ end }}
@@ -181,11 +185,19 @@
   {{ end }}
 {{ else }}
   {{ $head | safeHTML }}
-  {{ partial "ad.html" (dict "slot" .slotTop "class" "ad-slot ad-in-content" "format" .format "label" "in-content-1") }}
+  {{ $topFormat := "horizontal" }}
+  {{ $topClass := "ad-slot" }}
+  {{ if eq .length "long" }}
+    {{ $topFormat = .format }}
+    {{ $topClass = "ad-slot ad-in-content" }}
+  {{ end }}
+  {{ partial "ad.html" (dict "slot" .slotTop "class" $topClass "format" $topFormat "label" "in-content-1") }}
   {{ $middle | safeHTML }}
   {{ if and (not $skipMid) .slotMid }}
     {{ partial "ad.html" (dict "slot" .slotMid "class" "ad-slot ad-in-content" "format" .format "lazy" true "label" "in-the-content-1") }}
   {{ end }}
   {{ if ne $tail "" }}{{ $tail | safeHTML }}{{ end }}
-  {{ partial "ad.html" (dict "slot" .slotBottom "class" "ad-slot ad-in-content" "format" .format "lazy" true "label" "in-content-2") }}
+  {{ if not $skipBottom }}
+    {{ partial "ad.html" (dict "slot" .slotBottom "class" "ad-slot ad-in-content" "format" .format "lazy" true "label" "in-content-2") }}
+  {{ end }}
 {{ end }}
