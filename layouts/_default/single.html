@@ -2,4 +2,7 @@
 <article>
 {{ .Content }}
 </article>
+{{ if or (strings.HasSuffix .RelPermalink "-academy/") (strings.HasSuffix .RelPermalink "-path/") (strings.HasSuffix .RelPermalink "-hub/") }}
+{{ partial "ad.html" (dict "slot" "7135370395" "class" "ad-slot" "format" "horizontal" "lazy" true "label" "hub-bottom-1") }}
+{{ end }}
 {{ end }}
