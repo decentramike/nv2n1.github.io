@@ -19,13 +19,13 @@ $(document).ready(function() {
 
 <textarea id="editor"></textarea>
 
-<div class="ad-slot">
+<div class="ad-slot ad-in-content">
   <!-- bb-code-editor-1 -->
   <ins class="adsbygoogle"
        style="display:block;width:100%"
        data-ad-client="ca-pub-5988258742963952"
        data-ad-slot="4712122667"
-       data-ad-format="auto"
+       data-ad-format="rectangle"
        data-full-width-responsive="true"></ins>
 </div>
 
@@ -56,6 +56,16 @@ $(document).ready(function() {
 <li><strong>Colors/sizes</strong>: <code>[color=red]text[/color]</code>, <code>[size=14]text[/size]</code></li>
 </ul>
 <p>Tags can be nested (e.g., <code>[b][i]bold italic[/i][/b]</code>), but must be properly closed in reverse order.</p>
+
+<div class="ad-slot ad-in-content">
+  <!-- bb-code-editor-2 -->
+  <ins class="adsbygoogle ad-lazy"
+       style="display:block;width:100%"
+       data-ad-client="ca-pub-5988258742963952"
+       data-ad-slot="8448452066"
+       data-ad-format="rectangle"
+       data-full-width-responsive="true"></ins>
+</div>
 
 <h2>License</h2>
 <p>This tool uses WysiBB v1.5.0, distributed under the MIT license.</p>

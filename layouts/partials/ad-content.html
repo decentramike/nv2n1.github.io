@@ -110,6 +110,13 @@
     {{ end }}
   {{ end }}
 {{ end }}
+{{ if and (eq $cut1 "") (eq .intro "paragraphs") (eq .length "long") (ge $n 2) }}
+  {{ $introH2 := index $sections 0 }}
+  {{ $t := len (plainify $introH2) }}
+  {{ if and (ge $t 120) (le $t $maxShare) (lt (len $introH2) $len) }}
+    {{ $cut1 = $introH2 }}
+  {{ end }}
+{{ end }}
 {{ if and (eq $cut1 "") (ne $para "") (lt (len $para) $len) }}
   {{ $cut1 = $para }}
 {{ end }}
@@ -178,9 +185,11 @@
   {{ end }}
 {{ end }}
 
-{{ if or (eq .length "short") (eq $cut1 "") }}
+{{ if or (eq .length "short") (eq .length "compact") (eq $cut1 "") }}
   {{ $c }}
-  {{ if ne .length "short" }}
+  {{ if eq .length "compact" }}
+    {{ partial "ad.html" (dict "slot" (.slotCompact | default .slotBottom) "class" "ad-slot ad-in-content" "format" .format "lazy" true "label" "man-compact-bottom") }}
+  {{ else if ne .length "short" }}
     {{ partial "ad.html" (dict "slot" .slotBottom "class" "ad-slot ad-in-content" "format" .format "lazy" true "label" "in-content-2") }}
   {{ end }}
 {{ else }}
